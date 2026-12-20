@@ -136,6 +136,61 @@ void ggml_vec_dot_f32(int n, float * GGML_RESTRICT s, size_t bs, const float * G
     *s = sumf;
 }
 
+#if GGML_VEC_DOT_F32_2X2_NEON
+static inline float ggml_f32x4_reduce_4(float32x4_t s0, float32x4_t s1, float32x4_t s2, float32x4_t s3) {
+    // Same pairwise tree as GGML_F32x4_REDUCE on a 4-accumulator array.
+    s0 = vaddq_f32(s0, s2);
+    s1 = vaddq_f32(s1, s3);
+    s0 = vaddq_f32(s0, s1);
+    return vaddvq_f32(s0);
+}
+#endif
+
+void ggml_vec_dot_f32_2x2(int n,
+                          float * GGML_RESTRICT s00, float * GGML_RESTRICT s01,
+                          float * GGML_RESTRICT s10, float * GGML_RESTRICT s11,
+                          const float * GGML_RESTRICT x0, const float * GGML_RESTRICT x1,
+                          const float * GGML_RESTRICT y0, const float * GGML_RESTRICT y1) {
+#if GGML_VEC_DOT_F32_2X2_NEON
+    if (n > 0 && (n % GGML_F32_STEP) == 0) {
+        float32x4_t a00_0 = vdupq_n_f32(0.0f);
+        float32x4_t a00_1 = a00_0, a00_2 = a00_0, a00_3 = a00_0;
+        float32x4_t a01_0 = a00_0, a01_1 = a00_0, a01_2 = a00_0, a01_3 = a00_0;
+        float32x4_t a10_0 = a00_0, a10_1 = a00_0, a10_2 = a00_0, a10_3 = a00_0;
+        float32x4_t a11_0 = a00_0, a11_1 = a00_0, a11_2 = a00_0, a11_3 = a00_0;
+
+        #define GGML_F32_2X2_STEP(J, OFF) do { \
+            const float32x4_t xa = vld1q_f32(x0 + i + (OFF)); \
+            const float32x4_t xb = vld1q_f32(x1 + i + (OFF)); \
+            const float32x4_t ya = vld1q_f32(y0 + i + (OFF)); \
+            const float32x4_t yb = vld1q_f32(y1 + i + (OFF)); \
+            a00_##J = vfmaq_f32(a00_##J, xa, ya); \
+            a01_##J = vfmaq_f32(a01_##J, xa, yb); \
+            a10_##J = vfmaq_f32(a10_##J, xb, ya); \
+            a11_##J = vfmaq_f32(a11_##J, xb, yb); \
+        } while (0)
+
+        for (int i = 0; i < n; i += GGML_F32_STEP) {
+            GGML_F32_2X2_STEP(0, 0);
+            GGML_F32_2X2_STEP(1, 4);
+            GGML_F32_2X2_STEP(2, 8);
+            GGML_F32_2X2_STEP(3, 12);
+        }
+        #undef GGML_F32_2X2_STEP
+
+        *s00 = ggml_f32x4_reduce_4(a00_0, a00_1, a00_2, a00_3);
+        *s01 = ggml_f32x4_reduce_4(a01_0, a01_1, a01_2, a01_3);
+        *s10 = ggml_f32x4_reduce_4(a10_0, a10_1, a10_2, a10_3);
+        *s11 = ggml_f32x4_reduce_4(a11_0, a11_1, a11_2, a11_3);
+        return;
+    }
+#endif
+    ggml_vec_dot_f32(n, s00, 0, x0, 0, y0, 0, 1);
+    ggml_vec_dot_f32(n, s01, 0, x0, 0, y1, 0, 1);
+    ggml_vec_dot_f32(n, s10, 0, x1, 0, y0, 0, 1);
+    ggml_vec_dot_f32(n, s11, 0, x1, 0, y1, 0, 1);
+}
+
 void ggml_vec_dot_bf16(int n, float * GGML_RESTRICT s, size_t bs, ggml_bf16_t * GGML_RESTRICT x, size_t bx, ggml_bf16_t * GGML_RESTRICT y, size_t by, int nrc) {
     assert(nrc == 1);
     GGML_UNUSED(nrc);

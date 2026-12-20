@@ -534,6 +534,13 @@ void ggml_barrier(struct ggml_threadpool * tp);
 void ggml_threadpool_chunk_set(struct ggml_threadpool * tp, int value);
 int  ggml_threadpool_chunk_add(struct ggml_threadpool * tp, int value);
 
+// Lightweight per-operation atomic row-chunk counter used by row-parallel
+// elementwise/norm/softmax ops.  The counter starts at 0 and is reset by the
+// last thread leaving the operation (ggml_threadpool_row_done), before the
+// node-level barrier, so no extra barrier is required.
+int  ggml_threadpool_row_chunk_add(struct ggml_threadpool * tp);
+void ggml_threadpool_row_done(struct ggml_threadpool * tp, int n_threads);
+
 #ifdef __cplusplus
 }
 #endif

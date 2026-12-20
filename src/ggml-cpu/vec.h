@@ -69,6 +69,21 @@ extern ggml_fp16_t ggml_table_gelu_quick_f16[1 << 16];
 //
 
 void ggml_vec_dot_f32(int n, float * GGML_RESTRICT s, size_t bs, const float * GGML_RESTRICT x, size_t bx, const float * GGML_RESTRICT y, size_t by, int nrc);
+
+// 2-row x 2-column tiled F32 dot products. On the NEON path this reproduces
+// the exact per-element accumulation/FMA order and reduction tree of
+// ggml_vec_dot_f32 (fast path restricted to n % GGML_F32_STEP == 0); other
+// configurations and unaligned lengths fall back to four ggml_vec_dot_f32 calls.
+#if defined(GGML_SIMD) && defined(__ARM_NEON) && defined(__ARM_FEATURE_FMA) && !defined(__ARM_FEATURE_SVE)
+#define GGML_VEC_DOT_F32_2X2_NEON 1
+#else
+#define GGML_VEC_DOT_F32_2X2_NEON 0
+#endif
+void ggml_vec_dot_f32_2x2(int n,
+                          float * GGML_RESTRICT s00, float * GGML_RESTRICT s01,
+                          float * GGML_RESTRICT s10, float * GGML_RESTRICT s11,
+                          const float * GGML_RESTRICT x0, const float * GGML_RESTRICT x1,
+                          const float * GGML_RESTRICT y0, const float * GGML_RESTRICT y1);
 void ggml_vec_dot_bf16(int n, float * GGML_RESTRICT s, size_t bs, ggml_bf16_t * GGML_RESTRICT x, size_t bx, ggml_bf16_t * GGML_RESTRICT y, size_t by, int nrc);
 void ggml_vec_dot_f16(int n, float * GGML_RESTRICT s, size_t bs, ggml_fp16_t * GGML_RESTRICT x, size_t bx, ggml_fp16_t * GGML_RESTRICT y, size_t by, int nrc);
 

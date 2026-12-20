@@ -2126,20 +2126,10 @@ static void ggml_compute_forward_gelu_f32(
     GGML_TENSOR_LOCALS(int64_t, ne,  dst,  ne)
     GGML_TENSOR_LOCALS(size_t,  nb,  dst,  nb)
 
-    const int ith = params->ith;
-    const int nth = params->nth;
-
     const int nc = src0->ne[0];
     const int nr = ggml_nrows(src0);
 
-    // rows per thread
-    const int dr = (nr + nth - 1)/nth;
-
-    // row range for this thread
-    const int ir0 = dr*ith;
-    const int ir1 = MIN(ir0 + dr, nr);
-
-    for (int ir = ir0; ir < ir1; ++ir) {
+    ggml_compute_rows_dynamic(params, nr, 1, [&](int64_t ir) {
         const int i3 = ir/(ne02*ne01);
         const int i2 = (ir - i3*ne02*ne01)/ne01;
         const int i1 = (ir - i3*ne02*ne01 - i2*ne01);
@@ -2156,7 +2146,7 @@ static void ggml_compute_forward_gelu_f32(
             assert(!isinf(x));
         }
 #endif // NDEBUG
-    }
+        });
 }
 
 static void ggml_compute_forward_gelu_f16(
@@ -2173,20 +2163,10 @@ static void ggml_compute_forward_gelu_f16(
     GGML_TENSOR_LOCALS(int64_t, ne,  dst,  ne)
     GGML_TENSOR_LOCALS(size_t,  nb,  dst,  nb)
 
-    const int ith = params->ith;
-    const int nth = params->nth;
-
     const int nc = src0->ne[0];
     const int nr = ggml_nrows(src0);
 
-    // rows per thread
-    const int dr = (nr + nth - 1)/nth;
-
-    // row range for this thread
-    const int ir0 = dr*ith;
-    const int ir1 = MIN(ir0 + dr, nr);
-
-    for (int ir = ir0; ir < ir1; ++ir) {
+    ggml_compute_rows_dynamic(params, nr, 1, [&](int64_t ir) {
         const int i3 = ir/(ne02*ne01);
         const int i2 = (ir - i3*ne02*ne01)/ne01;
         const int i1 = (ir - i3*ne02*ne01 - i2*ne01);
@@ -2204,7 +2184,7 @@ static void ggml_compute_forward_gelu_f16(
             assert(!isinf(v));
         }
 #endif // NDEBUG
-    }
+        });
 }
 
 static void ggml_compute_forward_gelu(
@@ -2356,20 +2336,10 @@ static void ggml_compute_forward_gelu_erf_f32(
     GGML_TENSOR_LOCALS(int64_t, ne,  dst,  ne)
     GGML_TENSOR_LOCALS(size_t,  nb,  dst,  nb)
 
-    const int ith = params->ith;
-    const int nth = params->nth;
-
     const int nc = src0->ne[0];
     const int nr = ggml_nrows(src0);
 
-    // rows per thread
-    const int dr = (nr + nth - 1)/nth;
-
-    // row range for this thread
-    const int ir0 = dr*ith;
-    const int ir1 = MIN(ir0 + dr, nr);
-
-    for (int ir = ir0; ir < ir1; ++ir) {
+    ggml_compute_rows_dynamic(params, nr, 1, [&](int64_t ir) {
         const int i3 = ir/(ne02*ne01);
         const int i2 = (ir - i3*ne02*ne01)/ne01;
         const int i1 = (ir - i3*ne02*ne01 - i2*ne01);
@@ -2386,7 +2356,7 @@ static void ggml_compute_forward_gelu_erf_f32(
             assert(!isinf(x));
         }
 #endif // NDEBUG
-    }
+        });
 }
 
 static void ggml_compute_forward_gelu_erf_f16(
@@ -2403,20 +2373,10 @@ static void ggml_compute_forward_gelu_erf_f16(
     GGML_TENSOR_LOCALS(int64_t, ne,  dst,  ne)
     GGML_TENSOR_LOCALS(size_t,  nb,  dst,  nb)
 
-    const int ith = params->ith;
-    const int nth = params->nth;
-
     const int nc = src0->ne[0];
     const int nr = ggml_nrows(src0);
 
-    // rows per thread
-    const int dr = (nr + nth - 1)/nth;
-
-    // row range for this thread
-    const int ir0 = dr*ith;
-    const int ir1 = MIN(ir0 + dr, nr);
-
-    for (int ir = ir0; ir < ir1; ++ir) {
+    ggml_compute_rows_dynamic(params, nr, 1, [&](int64_t ir) {
         const int i3 = ir/(ne02*ne01);
         const int i2 = (ir - i3*ne02*ne01)/ne01;
         const int i1 = (ir - i3*ne02*ne01 - i2*ne01);
@@ -2434,7 +2394,7 @@ static void ggml_compute_forward_gelu_erf_f16(
             assert(!isinf(v));
         }
 #endif // NDEBUG
-    }
+        });
 }
 
 static void ggml_compute_forward_gelu_erf(
@@ -2475,20 +2435,10 @@ static void ggml_compute_forward_gelu_quick_f32(
     GGML_TENSOR_LOCALS(int64_t, ne,  dst,  ne)
     GGML_TENSOR_LOCALS(size_t,  nb,  dst,  nb)
 
-    const int ith = params->ith;
-    const int nth = params->nth;
-
     const int nc = src0->ne[0];
     const int nr = ggml_nrows(src0);
 
-    // rows per thread
-    const int dr = (nr + nth - 1)/nth;
-
-    // row range for this thread
-    const int ir0 = dr*ith;
-    const int ir1 = MIN(ir0 + dr, nr);
-
-    for (int ir = ir0; ir < ir1; ++ir) {
+    ggml_compute_rows_dynamic(params, nr, 1, [&](int64_t ir) {
         const int i3 = ir/(ne02*ne01);
         const int i2 = (ir - i3*ne02*ne01)/ne01;
         const int i1 = (ir - i3*ne02*ne01 - i2*ne01);
@@ -2505,7 +2455,7 @@ static void ggml_compute_forward_gelu_quick_f32(
             assert(!isinf(x));
         }
 #endif // NDEBUG
-    }
+        });
 }
 
 static void ggml_compute_forward_gelu_quick_f16(
@@ -2522,20 +2472,10 @@ static void ggml_compute_forward_gelu_quick_f16(
     GGML_TENSOR_LOCALS(int64_t, ne,  dst,  ne)
     GGML_TENSOR_LOCALS(size_t,  nb,  dst,  nb)
 
-    const int ith = params->ith;
-    const int nth = params->nth;
-
     const int nc = src0->ne[0];
     const int nr = ggml_nrows(src0);
 
-    // rows per thread
-    const int dr = (nr + nth - 1)/nth;
-
-    // row range for this thread
-    const int ir0 = dr*ith;
-    const int ir1 = MIN(ir0 + dr, nr);
-
-    for (int ir = ir0; ir < ir1; ++ir) {
+    ggml_compute_rows_dynamic(params, nr, 1, [&](int64_t ir) {
         const int i3 = ir/(ne02*ne01);
         const int i2 = (ir - i3*ne02*ne01)/ne01;
         const int i1 = (ir - i3*ne02*ne01 - i2*ne01);
@@ -2553,7 +2493,7 @@ static void ggml_compute_forward_gelu_quick_f16(
             assert(!isinf(v));
         }
 #endif // NDEBUG
-    }
+        });
 }
 
 static void ggml_compute_forward_gelu_quick(
@@ -2594,20 +2534,10 @@ static void ggml_compute_forward_silu_f32(
     GGML_TENSOR_LOCALS(int64_t, ne,  dst,  ne)
     GGML_TENSOR_LOCALS(size_t,  nb,  dst,  nb)
 
-    const int ith = params->ith;
-    const int nth = params->nth;
-
     const int nc = src0->ne[0];
     const int nr = ggml_nrows(src0);
 
-    // rows per thread
-    const int dr = (nr + nth - 1)/nth;
-
-    // row range for this thread
-    const int ir0 = dr*ith;
-    const int ir1 = MIN(ir0 + dr, nr);
-
-    for (int ir = ir0; ir < ir1; ++ir) {
+    ggml_compute_rows_dynamic(params, nr, 1, [&](int64_t ir) {
         const int i3 = ir/(ne02*ne01);
         const int i2 = (ir - i3*ne02*ne01)/ne01;
         const int i1 = (ir - i3*ne02*ne01 - i2*ne01);
@@ -2624,7 +2554,7 @@ static void ggml_compute_forward_silu_f32(
             assert(!isinf(x));
         }
 #endif // NDEBUG
-    }
+        });
 }
 
 static void ggml_compute_forward_silu_f16(
@@ -2641,20 +2571,10 @@ static void ggml_compute_forward_silu_f16(
     GGML_TENSOR_LOCALS(int64_t, ne,  dst,  ne)
     GGML_TENSOR_LOCALS(size_t,  nb,  dst,  nb)
 
-    const int ith = params->ith;
-    const int nth = params->nth;
-
     const int nc = src0->ne[0];
     const int nr = ggml_nrows(src0);
 
-    // rows per thread
-    const int dr = (nr + nth - 1)/nth;
-
-    // row range for this thread
-    const int ir0 = dr*ith;
-    const int ir1 = MIN(ir0 + dr, nr);
-
-    for (int ir = ir0; ir < ir1; ++ir) {
+    ggml_compute_rows_dynamic(params, nr, 1, [&](int64_t ir) {
         const int i3 = ir/(ne02*ne01);
         const int i2 = (ir - i3*ne02*ne01)/ne01;
         const int i1 = (ir - i3*ne02*ne01 - i2*ne01);
@@ -2672,7 +2592,7 @@ static void ggml_compute_forward_silu_f16(
             assert(!isinf(v));
         }
 #endif // NDEBUG
-    }
+        });
 }
 
 static void ggml_compute_forward_silu(
@@ -3703,7 +3623,6 @@ static void ggml_compute_forward_norm_f32(
 
     GGML_ASSERT(ggml_are_same_shape(src0, dst));
 
-    const int ith = params->ith;
     const int nth = params->nth;
 
     GGML_TENSOR_UNARY_OP_LOCALS
@@ -3713,55 +3632,58 @@ static void ggml_compute_forward_norm_f32(
 
     GGML_ASSERT(eps >= 0.0f);
 
-    for (int64_t i03 = 0; i03 < ne03; i03++) {
-        for (int64_t i02 = 0; i02 < ne02; i02++) {
-            for (int64_t i01 = ith; i01 < ne01; i01 += nth) {
-                const char * x = (const char *) src0->data + i01*nb01 + i02*nb02 + i03*nb03;
-                char * y = (char *) dst->data + i01*nb1 + i02*nb2 + i03*nb3;
+    const int64_t nr = ne01*ne02*ne03;
+    const int64_t chunk = ggml_dynamic_chunk_size(nr, nth, 16);
 
-                if (nb00 == sizeof(float) && nb0 == sizeof(float)) {
-                    const float * xf = (const float *) x;
+    ggml_compute_rows_dynamic(params, nr, chunk, [&](int64_t ir) {
+        const int64_t i03 = ir/(ne02*ne01);
+        const int64_t i02 = (ir - i03*ne02*ne01)/ne01;
+        const int64_t i01 = ir - i03*ne02*ne01 - i02*ne01;
 
-                    float sum = 0.0;
-                    ggml_vec_sum_f32(ne00, &sum, xf);
-                    float mean = sum/ne00;
+        const char * x = (const char *) src0->data + i01*nb01 + i02*nb02 + i03*nb03;
+        char * y = (char *) dst->data + i01*nb1 + i02*nb2 + i03*nb3;
 
-                    float * yf = (float *) y;
-                    float variance = 0;
+        if (nb00 == sizeof(float) && nb0 == sizeof(float)) {
+            const float * xf = (const float *) x;
+
+            float sum = 0.0;
+            ggml_vec_sum_f32(ne00, &sum, xf);
+            float mean = sum/ne00;
+
+            float * yf = (float *) y;
+            float variance = 0;
 
 #ifdef GGML_USE_ACCELERATE
-                    mean = -mean;
-                    vDSP_vsadd(xf, 1, &mean, yf, 1, ne00);
-                    vDSP_measqv(yf, 1, &variance, ne00);
+            mean = -mean;
+            vDSP_vsadd(xf, 1, &mean, yf, 1, ne00);
+            vDSP_measqv(yf, 1, &variance, ne00);
 #else
-                    variance = ggml_vec_cvar_f32(ne00, yf, xf, mean);
+            variance = ggml_vec_cvar_f32(ne00, yf, xf, mean);
 #endif //GGML_USE_ACCELERATE
 
-                    const float scale = 1.0f/sqrtf(variance + eps);
-                    ggml_vec_scale_f32(ne00, yf, scale);
-                } else {
-                    float sum = 0.0;
-                    for (int64_t i00 = 0; i00 < ne00; i00++) {
-                        sum += *(const float *) (x + i00*nb00);
-                    }
-                    const float mean = sum/ne00;
+            const float scale = 1.0f/sqrtf(variance + eps);
+            ggml_vec_scale_f32(ne00, yf, scale);
+        } else {
+            float sum = 0.0;
+            for (int64_t i00 = 0; i00 < ne00; i00++) {
+                sum += *(const float *) (x + i00*nb00);
+            }
+            const float mean = sum/ne00;
 
-                    float variance = 0.0f;
-                    for (int64_t i00 = 0; i00 < ne00; i00++) {
-                        const float v = *(const float *) (x + i00*nb00) - mean;
-                        *(float *) (y + i00*nb0) = v;
-                        variance += v * v;
-                    }
-                    variance /= ne00;
+            float variance = 0.0f;
+            for (int64_t i00 = 0; i00 < ne00; i00++) {
+                const float v = *(const float *) (x + i00*nb00) - mean;
+                *(float *) (y + i00*nb0) = v;
+                variance += v * v;
+            }
+            variance /= ne00;
 
-                    const float scale = 1.0f/sqrtf(variance + eps);
-                    for (int64_t i00 = 0; i00 < ne00; i00++) {
-                        *(float *) (y + i00*nb0) *= scale;
-                    }
-                }
+            const float scale = 1.0f/sqrtf(variance + eps);
+            for (int64_t i00 = 0; i00 < ne00; i00++) {
+                *(float *) (y + i00*nb0) *= scale;
             }
         }
-    }
+    });
 }
 
 void ggml_compute_forward_norm(
@@ -3810,7 +3732,6 @@ static void ggml_compute_forward_rms_norm_f32(
 
     GGML_ASSERT(src0->nb[0] == sizeof(float));
 
-    const int ith = params->ith;
     const int nth = params->nth;
 
     GGML_TENSOR_BINARY_OP_LOCALS
@@ -3819,42 +3740,45 @@ static void ggml_compute_forward_rms_norm_f32(
     memcpy(&eps, dst_rms_norm->op_params, sizeof(float));
     GGML_ASSERT(eps >= 0.0f);
 
+    const int64_t nr = ne01*ne02*ne03;
+    const int64_t chunk = ggml_dynamic_chunk_size(nr, nth, 16);
+
     // TODO: optimize
-    for (int64_t i03 = 0; i03 < ne03; i03++) {
-        for (int64_t i02 = 0; i02 < ne02; i02++) {
-            for (int64_t i01 = ith; i01 < ne01; i01 += nth) {
-                const float * x = (float *) ((char *) src0->data + i01*nb01 + i02*nb02 + i03*nb03);
+    ggml_compute_rows_dynamic(params, nr, chunk, [&](int64_t ir) {
+        const int64_t i03 = ir/(ne02*ne01);
+        const int64_t i02 = (ir - i03*ne02*ne01)/ne01;
+        const int64_t i01 = ir - i03*ne02*ne01 - i02*ne01;
 
-                ggml_float sum = 0.0;
-                // worth switching to explicit SIMD?
-                for (int64_t i00 = 0; i00 < ne00; i00++) {
-                    sum += (ggml_float)(x[i00] * x[i00]);
-                }
+        const float * x = (float *) ((char *) src0->data + i01*nb01 + i02*nb02 + i03*nb03);
 
-                const float mean  = sum/ne00;
-                const float scale = 1.0f/sqrtf(mean + eps);
-
-                // if you hit this, likely you got an inf somewhere earlier
-                assert(scale > 0.0f);
-
-                float * y = (float *) ((char *) dst->data + i01*nb1 + i02*nb2 + i03*nb3);
-
-                if constexpr (FUSE_OP == GGML_RMS_NORM_FUSE_OP_MUL) {
-                    const int64_t i11 = i01 % ne11;
-                    const int64_t i12 = i02 % ne12;
-                    const int64_t i13 = i03 % ne13;
-                    const float * w = (float *) ((char *) src1->data + i11*nb11 + i12*nb12 + i13*nb13);
-
-                    for (int64_t i00 = 0; i00 < ne00; i00++) {
-                        y[i00] = x[i00] * scale * w[i00];
-                    }
-                } else {
-                    memcpy(y, x, ne00 * sizeof(float));
-                    ggml_vec_scale_f32(ne00, y, scale);
-                }
-            }
+        ggml_float sum = 0.0;
+        // worth switching to explicit SIMD?
+        for (int64_t i00 = 0; i00 < ne00; i00++) {
+            sum += (ggml_float)(x[i00] * x[i00]);
         }
-    }
+
+        const float mean  = sum/ne00;
+        const float scale = 1.0f/sqrtf(mean + eps);
+
+        // if you hit this, likely you got an inf somewhere earlier
+        assert(scale > 0.0f);
+
+        float * y = (float *) ((char *) dst->data + i01*nb1 + i02*nb2 + i03*nb3);
+
+        if constexpr (FUSE_OP == GGML_RMS_NORM_FUSE_OP_MUL) {
+            const int64_t i11 = i01 % ne11;
+            const int64_t i12 = i02 % ne12;
+            const int64_t i13 = i03 % ne13;
+            const float * w = (float *) ((char *) src1->data + i11*nb11 + i12*nb12 + i13*nb13);
+
+            for (int64_t i00 = 0; i00 < ne00; i00++) {
+                y[i00] = x[i00] * scale * w[i00];
+            }
+        } else {
+            memcpy(y, x, ne00 * sizeof(float));
+            ggml_vec_scale_f32(ne00, y, scale);
+        }
+    });
 }
 
 void ggml_compute_forward_rms_norm(
@@ -4581,39 +4505,33 @@ static void ggml_compute_forward_scale_f32(
     memcpy(&s, (float *) dst->op_params + 0, sizeof(float));
     memcpy(&b, (float *) dst->op_params + 1, sizeof(float));
 
-    const int ith = params->ith;
     const int nth = params->nth;
 
     const int nc = src0->ne[0];
     const int nr = ggml_nrows(src0);
 
-    // rows per thread
-    const int dr = (nr + nth - 1)/nth;
-
-    // row range for this thread
-    const int ir0 = dr*ith;
-    const int ir1 = MIN(ir0 + dr, nr);
+    const int64_t chunk = ggml_dynamic_chunk_size(nr, nth, 8);
 
     const size_t nb01 = src0->nb[1];
 
     const size_t nb1 = dst->nb[1];
 
     if (b == 0.0f) {
-        for (int i1 = ir0; i1 < ir1; i1++) {
+        ggml_compute_rows_dynamic(params, nr, chunk, [&](int64_t i1) {
             if (dst->data != src0->data) {
                 // src0 is same shape as dst => same indices
                 // TODO: add x parameter to ggml_vec_scale_f32 and remove this memcpy
                 memcpy((char *)dst->data + i1*nb1, (char *)src0->data + i1*nb01, nc * sizeof(float));
             }
             ggml_vec_scale_f32(nc, (float *) ((char *) dst->data + i1*nb1), s);
-        }
+        });
     } else {
-        for (int i1 = ir0; i1 < ir1; i1++) {
+        ggml_compute_rows_dynamic(params, nr, chunk, [&](int64_t i1) {
             ggml_vec_mad1_f32(nc,
                 (float *) ((char *) dst->data  + i1*nb1),
                 (float *) ((char *) src0->data + i1*nb1),
                 s, b);
-        }
+        });
     }
 }
 
@@ -5496,72 +5414,78 @@ static void ggml_compute_forward_soft_max_f32(
     // sinks
     const float * sk = src2 ? (float *)((char *) src2->data) : nullptr;
 
-    for (int64_t i03 = 0; i03 < ne03; i03++) {
-        for (int64_t i02 = 0; i02 < ne02; i02++) {
-            for (int64_t i01 = ith; i01 < ne01; i01 += nth) {
-                const int64_t i11 = i01;
-                const int64_t i12 = i02%ne12;
-                const int64_t i13 = i03%ne13;
+    const int64_t nr = ne01*ne02*ne03;
+    const int64_t chunk = ggml_dynamic_chunk_size(nr, nth, 64);
+    // wp scratch slots are sized for min(threads, rows); restrict claiming
+    // threads accordingly when there are fewer rows than threads.
+    const int64_t active_threads = std::min<int64_t>(nth, nr);
 
-                // ALiBi
-                const uint32_t h = i02; // head
-                const float slope = (max_bias > 0.0f) ? h < n_head_log2 ? powf(m0, h + 1) : powf(m1, 2*(h - n_head_log2) + 1) : 1.0f;
+    ggml_compute_rows_dynamic(params, nr, chunk, [&](int64_t ir) {
+        const int64_t i03 = ir/(ne02*ne01);
+        const int64_t i02 = (ir - i03*ne02*ne01)/ne01;
+        const int64_t i01 = ir - i03*ne02*ne01 - i02*ne01;
 
-                float * sp = (float *)((char *) src0->data + i01*nb01 + i02*nb02 + i03*nb03);
-                float * dp = (float *)((char *)  dst->data + i01*nb1  + i02*nb2  + i03*nb3);
+        const int64_t i11 = i01;
+        const int64_t i12 = i02%ne12;
+        const int64_t i13 = i03%ne13;
 
-                // broadcast the mask across rows
-                ggml_fp16_t * mp_f16 = src1 ? (ggml_fp16_t *)((char *) src1->data + i11*nb11 + i12*nb12 + i13*nb13) : NULL;
-                float       * mp_f32 = src1 ? (float       *)((char *) src1->data + i11*nb11 + i12*nb12 + i13*nb13) : NULL;
+        // ALiBi
+        const uint32_t h = i02; // head
+        const float slope = (max_bias > 0.0f) ? h < n_head_log2 ? powf(m0, h + 1) : powf(m1, 2*(h - n_head_log2) + 1) : 1.0f;
 
-                ggml_vec_cpy_f32  (ne00, wp, sp);
-                ggml_vec_scale_f32(ne00, wp, scale);
-                if (mp_f32) {
-                    if (use_f16) {
-                        for (int i = 0; i < ne00; ++i) {
-                            wp[i] += slope*GGML_CPU_FP16_TO_FP32(mp_f16[i]);
-                        }
-                    } else {
-                        for (int i = 0; i < ne00; ++i) {
-                            wp[i] += slope*mp_f32[i];
-                        }
-                    }
-                }
+        float * sp = (float *)((char *) src0->data + i01*nb01 + i02*nb02 + i03*nb03);
+        float * dp = (float *)((char *)  dst->data + i01*nb1  + i02*nb2  + i03*nb3);
 
-#ifndef NDEBUG
+        // broadcast the mask across rows
+        ggml_fp16_t * mp_f16 = src1 ? (ggml_fp16_t *)((char *) src1->data + i11*nb11 + i12*nb12 + i13*nb13) : NULL;
+        float       * mp_f32 = src1 ? (float       *)((char *) src1->data + i11*nb11 + i12*nb12 + i13*nb13) : NULL;
+
+        ggml_vec_cpy_f32  (ne00, wp, sp);
+        ggml_vec_scale_f32(ne00, wp, scale);
+        if (mp_f32) {
+            if (use_f16) {
                 for (int i = 0; i < ne00; ++i) {
-                    //printf("p[%d] = %f\n", i, p[i]);
-                    assert(!isnan(wp[i]));
+                    wp[i] += slope*GGML_CPU_FP16_TO_FP32(mp_f16[i]);
                 }
-#endif // NDEBUG
-
-                float max = -INFINITY;
-                ggml_vec_max_f32(ne00, &max, wp);
-
-                // if we have sinks, make a correction as if they were included in the softmax
-                if (sk) {
-                    max = MAX(max, sk[i02]);
-                }
-
-                ggml_float sum = ggml_vec_soft_max_f32(ne00, dp, wp, max);
-                assert(sum > 0.0);
-
-                if (sk) {
-                    sum += (ggml_float) expf(sk[i02] - max);
-                }
-
-                sum = 1.0/sum;
-                ggml_vec_scale_f32(ne00, dp, sum);
-
-#ifndef NDEBUG
+            } else {
                 for (int i = 0; i < ne00; ++i) {
-                    assert(!isnan(dp[i]));
-                    assert(!isinf(dp[i]));
+                    wp[i] += slope*mp_f32[i];
                 }
-#endif // NDEBUG
             }
         }
-    }
+
+#ifndef NDEBUG
+        for (int i = 0; i < ne00; ++i) {
+            //printf("p[%d] = %f\n", i, p[i]);
+            assert(!isnan(wp[i]));
+        }
+#endif // NDEBUG
+
+        float max = -INFINITY;
+        ggml_vec_max_f32(ne00, &max, wp);
+
+        // if we have sinks, make a correction as if they were included in the softmax
+        if (sk) {
+            max = MAX(max, sk[i02]);
+        }
+
+        ggml_float sum = ggml_vec_soft_max_f32(ne00, dp, wp, max);
+        assert(sum > 0.0);
+
+        if (sk) {
+            sum += (ggml_float) expf(sk[i02] - max);
+        }
+
+        sum = 1.0/sum;
+        ggml_vec_scale_f32(ne00, dp, sum);
+
+#ifndef NDEBUG
+        for (int i = 0; i < ne00; ++i) {
+            assert(!isnan(dp[i]));
+            assert(!isinf(dp[i]));
+        }
+#endif // NDEBUG
+    }, active_threads);
 }
 
 void ggml_compute_forward_soft_max(

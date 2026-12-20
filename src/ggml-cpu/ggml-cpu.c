@@ -489,6 +489,8 @@ struct ggml_threadpool {
     atomic_int GGML_CACHE_ALIGN n_barrier;
     atomic_int GGML_CACHE_ALIGN n_barrier_passed;
     atomic_int GGML_CACHE_ALIGN current_chunk; // currently processing chunk during Mat_Mul, shared between all the threads.
+    atomic_int GGML_CACHE_ALIGN row_chunk;     // next row chunk for dynamically scheduled row-parallel ops
+    atomic_int GGML_CACHE_ALIGN row_done;      // number of threads finished with the current dynamic row op
 
     // these are atomic as an annotation for thread-sanitizer
     atomic_bool stop;         // Used for stopping the threadpool altogether
@@ -616,6 +618,22 @@ void ggml_threadpool_chunk_set(struct ggml_threadpool * tp, int value) {
 
 int ggml_threadpool_chunk_add(struct ggml_threadpool * tp, int value) {
     return atomic_fetch_add_explicit(&tp->current_chunk, value, memory_order_relaxed);
+}
+
+int ggml_threadpool_row_chunk_add(struct ggml_threadpool * tp) {
+    return atomic_fetch_add_explicit(&tp->row_chunk, 1, memory_order_relaxed);
+}
+
+void ggml_threadpool_row_done(struct ggml_threadpool * tp, int n_threads) {
+    // Every thread calls this after it has stopped touching row_chunk.  The
+    // last thread resets both counters; the graph node barrier (or the final
+    // graph barrier) orders this reset before any subsequent operation on the
+    // same threadpool.
+    const int done = atomic_fetch_add_explicit(&tp->row_done, 1, memory_order_acq_rel);
+    if (done == n_threads - 1) {
+        atomic_store_explicit(&tp->row_chunk, 0, memory_order_relaxed);
+        atomic_store_explicit(&tp->row_done, 0, memory_order_relaxed);
+    }
 }
 
 #if defined(__gnu_linux__)
@@ -1161,6 +1179,112 @@ void ggml_set_f32_nd(const struct ggml_tensor * tensor, int i0, int i1, int i2, 
 
 // ggml_compute_forward_mul_mat
 
+#if GGML_VEC_DOT_F32_2X2_NEON
+// Specialized F32-only path pairing two adjacent src0 rows and two adjacent
+// src1 columns that share the same src0 broadcast slice (i02/i03). Each of the
+// four outputs is accumulated with the exact ggml_vec_dot_f32 FMA order and
+// reduction tree; the fast path is only entered for ne00 % GGML_F32_STEP == 0
+// so there is no scalar tail. Odd rows/columns and i11 boundaries fall back to
+// the ordinary single-column loop.
+static void ggml_compute_forward_mul_mat_f32_2x2(
+    struct ggml_tensor * dst,
+    const int64_t ir0_start,
+    const int64_t ir0_end,
+    const int64_t ir1_start,
+    const int64_t ir1_end) {
+
+    const struct ggml_tensor * src0 = dst->src[0];
+    const struct ggml_tensor * src1 = dst->src[1];
+
+    GGML_TENSOR_BINARY_OP_LOCALS
+
+    const bool src1_cont = ggml_is_contiguous(src1);
+
+    // broadcast factors
+    const int64_t r2 = ne12 / ne02;
+    const int64_t r3 = ne13 / ne03;
+
+    assert(ne12 % ne02 == 0);
+    assert(ne13 % ne03 == 0);
+
+    const size_t row_size = ggml_row_size(GGML_TYPE_F32, ne10);
+
+    const int64_t blck_0 = 16;
+    const int64_t blck_1 = 16;
+
+    float tmp[32];
+
+    for (int64_t iir1 = ir1_start; iir1 < ir1_end; iir1 += blck_1) {
+        for (int64_t iir0 = ir0_start; iir0 < ir0_end; iir0 += blck_0) {
+            const int64_t ir1_block_end = MIN(iir1 + blck_1, ir1_end);
+            const int64_t ir0_block_end = MIN(iir0 + blck_0, ir0_end);
+            const int64_t nrows = ir0_block_end - iir0;
+
+            for (int64_t ir1 = iir1; ir1 < ir1_block_end; ) {
+                const int64_t i13 = (ir1 / (ne12 * ne1));
+                const int64_t i12 = (ir1 - i13 * ne12 * ne1) / ne1;
+                const int64_t i11 = (ir1 - i13 * ne12 * ne1 - i12 * ne1);
+
+                const int64_t i03 = i13 / r3;
+                const int64_t i02 = i12 / r2;
+
+                const char * src0_row = (const char*)src0->data + (0 + i02 * nb02 + i03 * nb03);
+
+                const char * src1_col = (const char*)src1->data +
+                    (src1_cont
+                        ? (i11 + i12 * ne11 + i13 * ne12 * ne11) * row_size
+                        : (i11 * nb11 + i12 * nb12 + i13 * nb13));
+                float * dst_col = (float*)((char*)dst->data + (i11 * nb1 + i12 * nb2 + i13 * nb3));
+
+                if (ir1 + 1 < ir1_block_end && i11 + 1 < ne1) {
+                    const int64_t i11_b = i11 + 1;
+                    const char * src1_col_b = (const char*)src1->data +
+                        (src1_cont
+                            ? (i11_b + i12 * ne11 + i13 * ne12 * ne11) * row_size
+                            : (i11_b * nb11 + i12 * nb12 + i13 * nb13));
+                    float * dst_col_b = (float*)((char*)dst->data + (i11_b * nb1 + i12 * nb2 + i13 * nb3));
+
+                    for (int64_t ir = 0; ir < nrows; ) {
+                        if (ir + 1 < nrows) {
+                            float o00, o01, o10, o11;
+                            ggml_vec_dot_f32_2x2(ne00,
+                                &o00, &o01, &o10, &o11,
+                                (const float*)(src0_row + (iir0 + ir) * nb01),
+                                (const float*)(src0_row + (iir0 + ir + 1) * nb01),
+                                (const float*)src1_col,
+                                (const float*)src1_col_b);
+                            tmp[ir]      = o00;
+                            tmp[ir + 1]  = o10;
+                            tmp[16 + ir]     = o01;
+                            tmp[16 + ir + 1] = o11;
+                            ir += 2;
+                        } else {
+                            const float * xrow = (const float*)(src0_row + (iir0 + ir) * nb01);
+                            ggml_vec_dot_f32(ne00, &tmp[ir], 0,
+                                xrow, 0, (const float*)src1_col, 0, 1);
+                            ggml_vec_dot_f32(ne00, &tmp[16 + ir], 0,
+                                xrow, 0, (const float*)src1_col_b, 0, 1);
+                            ir += 1;
+                        }
+                    }
+                    memcpy(&dst_col[iir0], tmp, (size_t)nrows * sizeof(float));
+                    memcpy(&dst_col_b[iir0], tmp + 16, (size_t)nrows * sizeof(float));
+                    ir1 += 2;
+                } else {
+                    for (int64_t ir = 0; ir < nrows; ++ir) {
+                        ggml_vec_dot_f32(ne00, &tmp[ir], 0,
+                            (const float*)(src0_row + (iir0 + ir) * nb01), 0,
+                            (const float*)src1_col, 0, 1);
+                    }
+                    memcpy(&dst_col[iir0], tmp, (size_t)nrows * sizeof(float));
+                    ir1 += 1;
+                }
+            }
+        }
+    }
+}
+#endif
+
 static void ggml_compute_forward_mul_mat_one_chunk(
     const struct ggml_compute_params * params,
     struct ggml_tensor * dst,
@@ -1197,6 +1321,14 @@ static void ggml_compute_forward_mul_mat_one_chunk(
 
     assert(ne12 % ne02 == 0);
     assert(ne13 % ne03 == 0);
+
+#if GGML_VEC_DOT_F32_2X2_NEON
+    if (type == GGML_TYPE_F32 && src0->type == GGML_TYPE_F32 && src1->type == GGML_TYPE_F32 &&
+        num_rows_per_vec_dot == 1 && ne00 > 0 && (ne00 % GGML_F32_STEP) == 0) {
+        ggml_compute_forward_mul_mat_f32_2x2(dst, ir0_start, ir0_end, ir1_start, ir1_end);
+        return;
+    }
+#endif
 
     // block-tiling attempt
     const int64_t blck_0 = 16;
@@ -1406,6 +1538,28 @@ UseGgmlGemm2:;
     // CEIL(nr0/chunk_size)
     int64_t nchunk0 = (nr0 + chunk_size - 1) / chunk_size;
     int64_t nchunk1 = (nr1 + chunk_size - 1) / chunk_size;
+
+    // Quantized weight matrices with a small number of activation columns
+    // (e.g. text-encoder prompts of 17-83 tokens) would otherwise split nr1
+    // into 16-column chunks, making every column group stream the whole weight
+    // matrix again.  Keep all activation columns in a single chunk and
+    // parallelize over weight-row chunks instead (nr0 is much larger than nr1
+    // for these projections).  Only use this path when there are enough row
+    // chunks to keep the threads busy, and leave the F32/BF16 paths (motion
+    // model, P1 2x2 kernel), multi-row dot kernels, NUMA and the fallback
+    // unchanged.  Note that with nchunk1 == 1 and nchunk0 >= nth*4 the fallback
+    // below cannot trigger, chunk_size stays 16, and every chunk spans at most
+    // 16 rows, so one_chunk already covers all columns for each row block.
+    const int64_t small_nr1_max = 128;
+    const bool small_quantized_nr1 =
+        nr1 > 16 && nr1 <= small_nr1_max &&
+        nchunk0 >= (int64_t) nth * 4 &&
+        ggml_is_quantized(src0->type) &&
+        vec_dot_num_rows == 1 &&
+        !ggml_is_numa();
+    if (small_quantized_nr1) {
+        nchunk1 = 1;
+    }
 
     // If the chunking is poor for the number of threads on this setup, scrap the whole plan.  Re-chunk it by thread.
     //   Also, chunking by thread was measured to have perform better on NUMA systems.  See https://github.com/ggml-org/llama.cpp/pull/6915
@@ -3289,6 +3443,8 @@ static struct ggml_threadpool * ggml_threadpool_new_impl(
         threadpool->n_barrier        = 0;
         threadpool->n_barrier_passed = 0;
         threadpool->current_chunk    = 0;
+        threadpool->row_chunk        = 0;
+        threadpool->row_done         = 0;
         threadpool->stop             = false;
         threadpool->pause            = tpp->paused;
         threadpool->abort            = -1;
@@ -3376,6 +3532,8 @@ enum ggml_status ggml_graph_compute(struct ggml_cgraph * cgraph, struct ggml_cpl
         threadpool->cgraph           = cgraph;
         threadpool->cplan            = cplan;
         threadpool->current_chunk    = 0;
+        threadpool->row_chunk        = 0;
+        threadpool->row_done         = 0;
         threadpool->abort            = -1;
         threadpool->ec               = GGML_STATUS_SUCCESS;
     }
