@@ -85,6 +85,10 @@ float ggml_table_f32_e8m0_half[1 << 8];
 // precomputed f32 table for ue4m3 (1 KB) (simd-mappings.h)
 float ggml_table_f32_ue4m3[1 << 8];
 
+// Opt-out escape hatch for A/B diagnosis of the F32 weight-stationary matmul
+// path.  Initialized once in ggml_cpu_init(), read-only afterwards.
+static bool ggml_cpu_disable_f32_weight_stationary = false;
+
 #if defined(__ARM_ARCH)
 struct ggml_arm_arch_features_type {
     int sve_cnt;
@@ -1545,11 +1549,11 @@ UseGgmlGemm2:;
     // matrix again.  Keep all activation columns in a single chunk and
     // parallelize over weight-row chunks instead (nr0 is much larger than nr1
     // for these projections).  Only use this path when there are enough row
-    // chunks to keep the threads busy, and leave the F32/BF16 paths (motion
-    // model, P1 2x2 kernel), multi-row dot kernels, NUMA and the fallback
-    // unchanged.  Note that with nchunk1 == 1 and nchunk0 >= nth*4 the fallback
-    // below cannot trigger, chunk_size stays 16, and every chunk spans at most
-    // 16 rows, so one_chunk already covers all columns for each row block.
+    // chunks to keep the threads busy, and leave BF16, multi-row dot kernels,
+    // NUMA and the fallback unchanged.  Note that with nchunk1 == 1 and
+    // nchunk0 >= nth*4 the fallback below cannot trigger, chunk_size stays 16,
+    // and every chunk spans at most 16 rows, so one_chunk already covers all
+    // columns for each row block.
     const int64_t small_nr1_max = 128;
     const bool small_quantized_nr1 =
         nr1 > 16 && nr1 <= small_nr1_max &&
@@ -1561,10 +1565,63 @@ UseGgmlGemm2:;
         nchunk1 = 1;
     }
 
+    // F32 weight-stationary blocking.  The 16-column chunking above splits
+    // the activation columns of F32 projections (motion transformer linear
+    // layers; frames * CFG rows is typically 106..404 columns), so every
+    // 16-column group streams the whole F32 weight matrix from L2/L3/DRAM
+    // again: ceil(nr1/16) full weight passes per matmul (9 for 136 columns,
+    // 26 for 404).  Instead keep all columns in one chunk and split weight
+    // rows into small row blocks whose working set (row block + one 2-column
+    // activation tile) fits L1 (~64 KiB on the target aarch64 cores), so each
+    // weight row is loaded once and reused across all activation columns,
+    // while the activation matrix is streamed once per row block.  This
+    // reduces the streamed weight traffic from ceil(nr1/16) full passes to a
+    // single pass and keeps the 2x2 dot kernel reading from L1 instead of
+    // repeatedly reloading weight rows from L2/L3 (for 3072x1024 weights and
+    // 136 columns: ~12 MiB weight read once plus 308 row-block activation
+    // streams of ~0.53 MiB each, mostly shared L3, versus 9 weight passes
+    // from DRAM plus the kernel's repeated L2 weight reloads).  Each row
+    // block is <=16 rows, so the existing 16x16 inner kernels and their
+    // bit-exact per-output accumulation order are unchanged.  Only large
+    // contiguous F32/F32 matrices with a K that fits the L1 row-block model
+    // are eligible; small weights, non-F32 operands, multi-row dot kernels,
+    // NUMA and the K=4096 embed_text projection keep the previous plan.  The
+    // env toggle exists only for A/B diagnosis and defaults off.
+    int64_t f32_row_block = 0;
+    bool f32_weight_stationary = false;
+    const int64_t f32_row_bytes = ne00 * (int64_t) sizeof(float);
+    if (!ggml_cpu_disable_f32_weight_stationary &&
+        src0->type == GGML_TYPE_F32 && src1->type == GGML_TYPE_F32 &&
+        ggml_is_contiguous(src0) && ggml_is_contiguous(src1) &&
+        vec_dot_num_rows == 1 && ne00 > 0 && ne00 <= 2048 &&
+        nr1 > 16 && !ggml_is_numa() &&
+        nr0 >= (1024 * 1024 + f32_row_bytes - 1) / f32_row_bytes) {
+        // Leave L1 headroom for the second activation column and unrelated
+        // stack/code data: (rows + 2) * K * 4 <= 48 KiB.  On the 64 KiB L1D
+        // target cores this gives 10 rows for K=1024, 4 rows for K=2048 and
+        // 14 rows for K=738; a single-core sweep over 4..16 rows confirmed
+        // these are on the stable side of the L1 capacity/associativity cliff.
+        const int64_t l1_budget = 48 * 1024;
+        f32_row_block = (l1_budget - 2 * f32_row_bytes) / f32_row_bytes;
+        if (f32_row_block > 16) {
+            f32_row_block = 16;
+        }
+        f32_row_block &= ~INT64_C(1);
+        if (f32_row_block < 2) {
+            f32_row_block = 2;
+        }
+        const int64_t f32_nchunk0 = (nr0 + f32_row_block - 1) / f32_row_block;
+        if (f32_nchunk0 >= (int64_t) nth * 2) {
+            f32_weight_stationary = true;
+            nchunk0 = f32_nchunk0;
+            nchunk1 = 1;
+        }
+    }
+
     // If the chunking is poor for the number of threads on this setup, scrap the whole plan.  Re-chunk it by thread.
     //   Also, chunking by thread was measured to have perform better on NUMA systems.  See https://github.com/ggml-org/llama.cpp/pull/6915
     //   In theory, chunking should be just as useful on NUMA and non NUMA systems, but testing disagreed with that.
-    if (nchunk0 * nchunk1 < nth * 4 || ggml_is_numa()) {
+    if ((!f32_weight_stationary && nchunk0 * nchunk1 < nth * 4) || ggml_is_numa()) {
         // distribute the thread work across the inner or outer loop based on which one is larger
         nchunk0 = nr0 > nr1 ? nth : 1; // parallelize by src0 rows
         nchunk1 = nr0 > nr1 ? 1 : nth; // parallelize by src1 rows
@@ -4049,6 +4106,11 @@ void ggml_cpu_init(void) {
         {
             const char * env = getenv("GGML_CPU_DISABLE_FUSION");
             ggml_cpu_disable_fusion = (env != NULL && atoi(env) == 1);
+        }
+
+        {
+            const char * env = getenv("GGML_CPU_DISABLE_F32_WEIGHT_STATIONARY");
+            ggml_cpu_disable_f32_weight_stationary = (env != NULL && atoi(env) == 1);
         }
 
         is_first_call = false;
